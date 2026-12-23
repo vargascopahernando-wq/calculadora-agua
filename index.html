@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Agua Potable (m³)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Encabezado principal -->
+    <header class="bg-gradient-to-r from-sky-600 to-cyan-600 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0 backdrop-blur-sm">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold leading-tight">Calculadora de Agua</h1>
+                    <p class="text-xs text-sky-100">Control por m³ • Tarifa base <span id="headerTarifa">6</span> Bs/m³</p>
+                </div>
+            </div>
+
+            <!-- Selector de pestañas rápido en desktop o indicador -->
+            <div class="hidden sm:flex bg-white/15 p-1 rounded-xl">
+                <button id="tabBtnCalcDesktop" onclick="switchTab('calc')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-sky-700 shadow-sm">
+                    Calculadora
+                </button>
+                <button id="tabBtnHistDesktop" onclick="switchTab('hist')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-white hover:bg-white/10">
+                    Historial (<span id="badgeCountDesktop">0</span>)
+                </button>
+            </div>
+        </div>
+
+        <!-- Pestañas móviles -->
+        <div class="sm:hidden grid grid-cols-2 border-t border-white/15">
+            <button id="tabBtnCalcMobile" onclick="switchTab('calc')" class="py-3 text-sm font-semibold text-center border-b-2 border-white bg-white/10 transition-all">
+                Calculadora
+            </button>
+            <button id="tabBtnHistMobile" onclick="switchTab('hist')" class="py-3 text-sm font-semibold text-center border-b-2 border-transparent text-sky-100 transition-all">
+                Historial (<span id="badgeCountMobile">0</span>)
+            </button>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal -->
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-6">
+
+        <!-- Notificación flotante (Toast) -->
+        <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900/95 transition-all duration-300 max-w-[90vw] text-center"></div>
+
+        <!-- SECCIÓN 1: CALCULADORA -->
+        <section id="sectionCalc" class="space-y-6">
+
+            <!-- Banner de estado de la última lectura -->
+            <div id="lastReadingBanner" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <p id="bannerTitle" class="text-sm font-semibold text-slate-800">Sin registros previos (Primer mes)</p>
+                        <p id="bannerDesc" class="text-xs text-slate-500 mt-0.5">Ingresa el consumo real de la casa este mes y tu primera lectura de medidor.</p>
+                    </div>
+                </div>
+                <div id="bannerBadges" class="hidden flex items-center gap-2 shrink-0">
+                    <span class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-semibold">
+                        Último medidor mío: <span id="prevMioVal">0</span> m³
+                    </span>
+                </div>
+            </div>
+
+            <!-- Formulario Principal -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slate-800">Nueva Lectura del Mes</h2>
+                    <!-- Tarifa editable -->
+                    <div class="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
+                        <label for="inputTarifa" class="text-xs font-medium text-slate-600">Tarifa:</label>
+                        <input id="inputTarifa" type="number" step="0.1" min="0" value="6" class="w-12 bg-transparent text-right text-sm font-bold text-sky-700 focus:outline-none">
+                        <span class="text-xs font-medium text-slate-500">Bs/m³</span>
+                    </div>
+                </div>
+
+                <form id="calcForm" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Total consumo de la casa este mes (m³ reales) -->
+                        <div>
+                            <label for="inputCasa" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                                Total consumo de la casa este mes (m³ reales)
+                            </label>
+                            <div class="relative">
+                                <input id="inputCasa" type="number" step="any" min="0" required placeholder="Ej: 16, 19..."
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition-all text-base font-semibold text-slate-800 outline-none">
+                                <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">m³</span>
+                            </div>
+                            <p class="text-xs text-slate-500 mt-1">No se resta con el mes anterior; es el gasto real del mes.</p>
+                        </div>
+
+                        <!-- Lectura de mi medidor (m³ acumulado) -->
+                        <div>
+                            <label for="inputMio" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                                Lectura de mi medidor (m³ acumulado)
+                            </label>
+                            <div class="relative">
+                                <input id="inputMio" type="number" step="any" min="0" required placeholder="Ej: 4, 15..."
+                                    class="w-full px-4 py-3 rounded-xl border border-sky-300 bg-sky-50/40 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition-all text-base font-semibold text-slate-800 outline-none">
+                                <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-sky-500">m³</span>
+                            </div>
+                            <p id="inputMioHelper" class="text-xs text-sky-600 mt-1 font-medium">Sin lectura anterior guardada.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                        <!-- Fecha -->
+                        <div>
+                            <label for="inputFecha" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                                Fecha del registro
+                            </label>
+                            <input id="inputFecha" type="date" required
+                                class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition-all text-sm font-medium text-slate-800 outline-none">
+                        </div>
+
+                        <!-- Opción solo visible en el primer registro -->
+                        <div id="firstRecordOption" class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                            <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                                <input id="checkCobrarInicial" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded text-sky-600 focus:ring-sky-500 border-amber-300">
+                                <span class="text-xs text-amber-900 leading-snug">
+                                    <strong>Cobrar también mi primera lectura como consumo inicial</strong> (ej. si marcaste 4 m³ y la casa fue 16 m³, resto familia = 12 m³; si se desmarca, consumo mío = 0 m³ base).
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Botón Principal -->
+                    <button type="submit"
+                        class="w-full mt-2 py-3.5 px-6 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 active:scale-[0.99] text-white font-bold text-base shadow-md shadow-sky-200 transition-all flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                        </svg>
+                        Calcular y guardar mes
+                    </button>
+                </form>
+            </div>
+
+            <!-- Tarjetas de Resultados del último cálculo -->
+            <div id="resultsContainer" class="hidden space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Resultado del último registro</h3>
+                    <span id="resFechaBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 text-slate-700"></span>
+                </div>
+
+                <!-- Alerta si el resto de la familia es negativo o es registro base -->
+                <div id="resAlertBox" class="hidden rounded-xl p-3.5 text-sm font-medium flex items-start gap-2.5"></div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- Tarjeta 1: Mi pago del mes (destacado) -->
+                    <div class="bg-gradient-to-br from-sky-600 to-cyan-700 text-white rounded-2xl p-5 shadow-md shadow-sky-200/70">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-sky-100">Mi pago del mes</p>
+                        <p class="text-3xl font-extrabold mt-2"><span id="resMiPago">0.00</span> <span class="text-base font-semibold text-sky-100">Bs</span></p>
+                        <p class="text-xs text-sky-100 mt-2" id="resMiPagoSub">Tarifa: 6 Bs/m³</p>
+                    </div>
+
+                    <!-- Tarjeta 2: Mi consumo del mes -->
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Mi consumo del mes</p>
+                        <p class="text-3xl font-extrabold text-slate-800 mt-2"><span id="resMiConsumo">0</span> <span class="text-base font-semibold text-slate-400">m³</span></p>
+                        <p class="text-xs font-medium text-sky-600 mt-2" id="resMiCalculo">0 - 0 = 0 m³</p>
+                    </div>
+
+                    <!-- Tarjeta 3: Resto de la familia -->
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Resto de la familia</p>
+                        <p class="text-2xl font-extrabold text-slate-800 mt-2"><span id="resFamConsumo">0</span> <span class="text-sm font-semibold text-slate-400">m³</span></p>
+                        <p class="text-sm font-bold text-emerald-600 mt-2"><span id="resFamPago">0.00</span> Bs</p>
+                    </div>
+
+                    <!-- Tarjeta 4: Total factura casa -->
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Total casa este mes</p>
+                        <p class="text-2xl font-extrabold text-slate-800 mt-2"><span id="resTotalConsumo">0</span> <span class="text-sm font-semibold text-slate-400">m³</span></p>
+                        <p class="text-sm font-bold text-slate-700 mt-2"><span id="resTotalPago">0.00</span> Bs</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 2: HISTORIAL Y REGISTROS -->
+        <section id="sectionHist" class="hidden space-y-6">
+
+            <!-- Resumen acumulado -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Mi consumo acumulado</p>
+                    <p class="text-xl sm:text-2xl font-extrabold text-sky-700 mt-1"><span id="sumMiM3">0</span> <span class="text-xs font-semibold text-slate-400">m³</span></p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Total pagado por mí</p>
+                    <p class="text-xl sm:text-2xl font-extrabold text-sky-700 mt-1"><span id="sumMiBs">0.00</span> <span class="text-xs font-semibold text-slate-400">Bs</span></p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Consumo total casa</p>
+                    <p class="text-xl sm:text-2xl font-extrabold text-slate-800 mt-1"><span id="sumCasaM3">0</span> <span class="text-xs font-semibold text-slate-400">m³</span></p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Total acumulado casa</p>
+                    <p class="text-xl sm:text-2xl font-extrabold text-emerald-600 mt-1"><span id="sumCasaBs">0.00</span> <span class="text-xs font-semibold text-slate-400">Bs</span></p>
+                </div>
+            </div>
+
+            <!-- Barra de acciones del historial -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-bold text-slate-800">Registros guardados</h2>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="exportJSON()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        Exportar JSON
+                    </button>
+                    <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                        </svg>
+                        Importar JSON
+                        <input id="importFileInput" type="file" accept=".json" class="hidden" onchange="importJSON(event)">
+                    </label>
+                    <button onclick="requestResetAll()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition-all flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                        Reiniciar todo
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabla responsiva -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse min-w-[760px]">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 font-semibold">
+                                <th class="px-4 py-3.5">Fecha</th>
+                                <th class="px-4 py-3.5 text-right">Total casa (m³ mes)</th>
+                                <th class="px-4 py-3.5">Mi medidor (ant. → act.)</th>
+                                <th class="px-4 py-3.5 text-right">Mi consumo (m³)</th>
+                                <th class="px-4 py-3.5 text-right">Resto familia (m³)</th>
+                                <th class="px-4 py-3.5 text-right text-sky-700">Mi pago (Bs)</th>
+                                <th class="px-4 py-3.5 text-right">Pago familia (Bs)</th>
+                                <th class="px-4 py-3.5 text-right">Total (Bs)</th>
+                                <th class="px-4 py-3.5 text-center">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Filas dinámicas -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Estado vacío -->
+                <div id="emptyHistoryState" class="py-12 px-4 text-center">
+                    <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                        </svg>
+                    </div>
+                    <p class="text-sm font-semibold text-slate-700">Aún no hay registros guardados</p>
+                    <p class="text-xs text-slate-500 mt-1">Ve a la pestaña Calculadora para ingresar tu primera lectura.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal de confirmación personalizado (sin alert/confirm) -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <div class="flex items-start gap-3">
+                <div id="modalIconWrap" class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h3 id="modalTitle" class="text-base font-bold text-slate-800">Confirmar acción</h3>
+                    <p id="modalMessage" class="text-sm text-slate-600 mt-1 leading-relaxed"></p>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 mt-6">
+                <button id="modalCancelBtn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-all">
+                    Cancelar
+                </button>
+                <button id="modalConfirmBtn" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition-all">
+                    Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Clave de almacenamiento local
+        const STORAGE_KEY = 'agua_calc_registros_v1';
+        const TARIFA_KEY = 'agua_calc_tarifa_v1';
+
+        // Estado en memoria
+        let registros = [];
+        let tarifa = 6;
+        let pendingModalAction = null;
+
+        // Formateador de números
+        const fmtNum = (n) => Number.isInteger(n) ? n.toString() : Number(n).toFixed(2);
+        const fmtBs = (n) => Number(n).toFixed(2);
+
+        // Fecha actual en formato YYYY-MM-DD (zona local)
+        function getTodayISO() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset();
+            const local = new Date(now.getTime() - offset * 60000);
+            return local.toISOString().split('T')[0];
+        }
+
+        // Mostrar notificación toast
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = `fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-medium text-white max-w-[90vw] text-center transition-all duration-300 ${isError ? 'bg-rose-600' : 'bg-slate-900/95'}`;
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+        }
+
+        // Modal de confirmación personalizado
+        function openModal({ title, message, confirmText = 'Confirmar', danger = false, onConfirm }) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = message;
+            const confirmBtn = document.getElementById('modalConfirmBtn');
+            const iconWrap = document.getElementById('modalIconWrap');
+
+            confirmBtn.textContent = confirmText;
+            if (danger) {
+                confirmBtn.className = 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition-all';
+                iconWrap.className = 'w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0';
+            } else {
+                confirmBtn.className = 'px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition-all';
+                iconWrap.className = 'w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0';
+            }
+
+            pendingModalAction = onConfirm;
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingModalAction = null;
+        }
+
+        document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+        document.getElementById('modalConfirmBtn').addEventListener('click', () => {
+            if (typeof pendingModalAction === 'function') pendingModalAction();
+            closeModal();
+        });
+
+        // Cargar datos desde localStorage
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                registros = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(registros)) registros = [];
+
+                const rawTarifa = localStorage.getItem(TARIFA_KEY);
+                tarifa = rawTarifa ? parseFloat(rawTarifa) : 6;
+                if (isNaN(tarifa) || tarifa < 0) tarifa = 6;
+            } catch (e) {
+                console.error('Error al cargar datos:', e);
+                registros = [];
+                tarifa = 6;
+            }
+            document.getElementById('inputTarifa').value = tarifa;
+            document.getElementById('headerTarifa').textContent = fmtNum(tarifa);
+        }
+
+        // Guardar datos en localStorage
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(registros));
+                localStorage.setItem(TARIFA_KEY, String(tarifa));
+            } catch (e) {
+                showToast('No se pudieron guardar los datos en el navegador.', true);
+            }
+        }
+
+        // Cambio de pestañas
+        function switchTab(tab) {
+            const secCalc = document.getElementById('sectionCalc');
+            const secHist = document.getElementById('sectionHist');
+
+            const btnCalcD = document.getElementById('tabBtnCalcDesktop');
+            const btnHistD = document.getElementById('tabBtnHistDesktop');
+            const btnCalcM = document.getElementById('tabBtnCalcMobile');
+            const btnHistM = document.getElementById('tabBtnHistMobile');
+
+            if (tab === 'calc') {
+                secCalc.classList.remove('hidden');
+                secHist.classList.add('hidden');
+
+                btnCalcD.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-sky-700 shadow-sm';
+                btnHistD.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-white hover:bg-white/10';
+                btnCalcM.className = 'py-3 text-sm font-semibold text-center border-b-2 border-white bg-white/10 transition-all';
+                btnHistM.className = 'py-3 text-sm font-semibold text-center border-b-2 border-transparent text-sky-100 transition-all';
+            } else {
+                secCalc.classList.add('hidden');
+                secHist.classList.remove('hidden');
+
+                btnHistD.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-sky-700 shadow-sm';
+                btnCalcD.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-white hover:bg-white/10';
+                btnHistM.className = 'py-3 text-sm font-semibold text-center border-b-2 border-white bg-white/10 transition-all';
+                btnCalcM.className = 'py-3 text-sm font-semibold text-center border-b-2 border-transparent text-sky-100 transition-all';
+            }
+        }
+
+        // Actualizar toda la interfaz
+        function renderAll() {
+            // Ordenar cronológicamente para asegurar consistencia
+            registros.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id);
+
+            document.getElementById('badgeCountDesktop').textContent = registros.length;
+            document.getElementById('badgeCountMobile').textContent = registros.length;
+
+            // Banner de lectura anterior y opción de primer registro
+            const firstOption = document.getElementById('firstRecordOption');
+            const bannerTitle = document.getElementById('bannerTitle');
+            const bannerDesc = document.getElementById('bannerDesc');
+            const bannerBadges = document.getElementById('bannerBadges');
+            const inputMioHelper = document.getElementById('inputMioHelper');
+
+            if (registros.length === 0) {
+                firstOption.classList.remove('hidden');
+                bannerTitle.textContent = 'Sin registros previos (Primer mes)';
+                bannerDesc.textContent = 'Ingresa el consumo real de la casa este mes y tu primera lectura acumulada.';
+                bannerBadges.classList.add('hidden');
+                inputMioHelper.textContent = 'Sin lectura anterior guardada.';
+            } else {
+                const ultimo = registros[registros.length - 1];
+                firstOption.classList.add('hidden');
+                bannerTitle.textContent = `Última lectura personal guardada: ${ultimo.fecha}`;
+                bannerDesc.textContent = 'Solo tu medidor se resta con la lectura anterior. El total de la casa es el consumo real del mes.';
+                document.getElementById('prevMioVal').textContent = fmtNum(ultimo.mio_actual);
+                bannerBadges.classList.remove('hidden');
+                inputMioHelper.textContent = `Última lectura guardada: ${fmtNum(ultimo.mio_actual)} m³ (${ultimo.fecha})`;
+            }
+
+            // Tarjetas de resultado del último registro
+            const resContainer = document.getElementById('resultsContainer');
+            if (registros.length === 0) {
+                resContainer.classList.add('hidden');
+            } else {
+                const ult = registros[registros.length - 1];
+                resContainer.classList.remove('hidden');
+
+                document.getElementById('resFechaBadge').textContent = ult.esBase ? `${ult.fecha} • Primer mes` : ult.fecha;
+                document.getElementById('resMiPago').textContent = fmtBs(ult.pago_mio);
+                document.getElementById('resMiPagoSub').textContent = `Tarifa: ${fmtNum(ult.tarifa)} Bs/m³`;
+                document.getElementById('resMiConsumo').textContent = fmtNum(ult.consumo_mio);
+                document.getElementById('resMiCalculo').textContent = ult.esBase && !ult.cobrarInicial
+                    ? `Lectura base: ${fmtNum(ult.mio_actual)} m³ (0 m³ cobrados)`
+                    : `${fmtNum(ult.mio_actual)} - ${fmtNum(ult.mio_anterior)} = ${fmtNum(ult.consumo_mio)} m³`;
+
+                document.getElementById('resFamConsumo').textContent = fmtNum(ult.consumo_familia);
+                document.getElementById('resFamPago').textContent = fmtBs(ult.pago_familia);
+                document.getElementById('resTotalConsumo').textContent = fmtNum(ult.consumo_casa);
+                document.getElementById('resTotalPago').textContent = fmtBs(ult.pago_total_casa);
+
+                const alertBox = document.getElementById('resAlertBox');
+                if (ult.consumo_familia < 0) {
+                    alertBox.className = 'rounded-xl p-3.5 text-sm font-medium flex items-start gap-2.5 bg-rose-50 border border-rose-200 text-rose-800';
+                    alertBox.innerHTML = '<span><strong>Advertencia:</strong> El consumo de tu medidor superó el consumo total real ingresado de la casa ese mes. Verifica ambos datos.</span>';
+                    alertBox.classList.remove('hidden');
+                } else if (ult.esBase && !ult.cobrarInicial) {
+                    alertBox.className = 'rounded-xl p-3.5 text-sm font-medium flex items-start gap-2.5 bg-sky-50 border border-sky-200 text-sky-800';
+                    alertBox.innerHTML = '<span><strong>Lectura base personal guardada (0 m³ cobrados).</strong> El total de la casa quedó registrado completo. El próximo mes se restará automáticamente tu medidor.</span>';
+                    alertBox.classList.remove('hidden');
+                } else {
+                    alertBox.classList.add('hidden');
+                }
+            }
+
+            // Renderizar tabla de historial y resumen acumulado
+            const tbody = document.getElementById('historyTableBody');
+            const emptyState = document.getElementById('emptyHistoryState');
+            tbody.innerHTML = '';
+
+            let sumMiM3 = 0, sumMiBs = 0, sumCasaM3 = 0, sumCasaBs = 0;
+
+            if (registros.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                // Mostrar más recientes primero en la tabla
+                [...registros].reverse().forEach((r) => {
+                    sumMiM3 += Number(r.consumo_mio);
+                    sumMiBs += Number(r.pago_mio);
+                    sumCasaM3 += Number(r.consumo_casa);
+                    sumCasaBs += Number(r.pago_total_casa);
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50/80 transition-colors';
+                    const famAlertClass = r.consumo_familia < 0 ? 'text-rose-600 font-bold' : 'text-slate-700';
+
+                    tr.innerHTML = `
+                        <td class="px-4 py-3.5 font-medium text-slate-800 whitespace-nowrap">
+                            ${r.fecha}
+                            ${r.esBase ? '<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 font-bold">INICIAL</span>' : ''}
+                        </td>
+                        <td class="px-4 py-3.5 text-right font-semibold text-slate-800 whitespace-nowrap">${fmtNum(r.consumo_casa)}</td>
+                        <td class="px-4 py-3.5 text-slate-600 whitespace-nowrap">${fmtNum(r.mio_anterior)} → <strong class="text-sky-700">${fmtNum(r.mio_actual)}</strong></td>
+                        <td class="px-4 py-3.5 text-right font-semibold text-slate-800">${fmtNum(r.consumo_mio)}</td>
+                        <td class="px-4 py-3.5 text-right ${famAlertClass}">${fmtNum(r.consumo_familia)}</td>
+                        <td class="px-4 py-3.5 text-right font-bold text-sky-700">${fmtBs(r.pago_mio)}</td>
+                        <td class="px-4 py-3.5 text-right font-medium ${famAlertClass}">${fmtBs(r.pago_familia)}</td>
+                        <td class="px-4 py-3.5 text-right font-bold text-slate-800">${fmtBs(r.pago_total_casa)}</td>
+                        <td class="px-4 py-3.5 text-center">
+                            <button onclick="deleteRecord(${r.id})" title="Eliminar registro" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                </svg>
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            document.getElementById('sumMiM3').textContent = fmtNum(sumMiM3);
+            document.getElementById('sumMiBs').textContent = fmtBs(sumMiBs);
+            document.getElementById('sumCasaM3').textContent = fmtNum(sumCasaM3);
+            document.getElementById('sumCasaBs').textContent = fmtBs(sumCasaBs);
+        }
+
+        // Ejecutar el guardado real del registro
+        function commitRecord(casaMesReal, mioActual, fecha, currentTarifa, cobrarInicial) {
+            let newRecord;
+            // El total de la casa SIEMPRE es el consumo real ingresado para ese mes
+            const consumoCasa = casaMesReal;
+
+            if (registros.length === 0) {
+                const consumoMio = cobrarInicial ? mioActual : 0;
+                const consumoFamilia = consumoCasa - consumoMio;
+
+                newRecord = {
+                    id: Date.now(),
+                    fecha,
+                    esBase: true,
+                    cobrarInicial,
+                    tarifa: currentTarifa,
+                    casa_mes_real: casaMesReal,
+                    mio_anterior: 0,
+                    mio_actual: mioActual,
+                    consumo_casa: consumoCasa,
+                    consumo_mio: consumoMio,
+                    consumo_familia: consumoFamilia,
+                    pago_mio: consumoMio * currentTarifa,
+                    pago_familia: consumoFamilia * currentTarifa,
+                    pago_total_casa: consumoCasa * currentTarifa
+                };
+            } else {
+                const ultimo = registros[registros.length - 1];
+                const consumoMio = mioActual - ultimo.mio_actual;
+                const consumoFamilia = consumoCasa - consumoMio;
+
+                newRecord = {
+                    id: Date.now(),
+                    fecha,
+                    esBase: false,
+                    cobrarInicial: false,
+                    tarifa: currentTarifa,
+                    casa_mes_real: casaMesReal,
+                    mio_anterior: ultimo.mio_actual,
+                    mio_actual: mioActual,
+                    consumo_casa: consumoCasa,
+                    consumo_mio: consumoMio,
+                    consumo_familia: consumoFamilia,
+                    pago_mio: consumoMio * currentTarifa,
+                    pago_familia: consumoFamilia * currentTarifa,
+                    pago_total_casa: consumoCasa * currentTarifa
+                };
+            }
+
+            registros.push(newRecord);
+            saveData();
+            renderAll();
+
+            // Limpiar campos numéricos para el siguiente mes
+            document.getElementById('inputCasa').value = '';
+            document.getElementById('inputMio').value = '';
+            showToast(newRecord.esBase ? 'Primer mes guardado con éxito.' : 'Mes calculado y guardado correctamente.');
+        }
+
+        // Evento de tarifa editable
+        document.getElementById('inputTarifa').addEventListener('change', (e) => {
+            const val = parseFloat(e.target.value);
+            if (!isNaN(val) && val >= 0) {
+                tarifa = val;
+                document.getElementById('headerTarifa').textContent = fmtNum(tarifa);
+                saveData();
+            } else {
+                e.target.value = tarifa;
+            }
+        });
+
+        // Envío del formulario principal
+        document.getElementById('calcForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            const casaMesReal = parseFloat(document.getElementById('inputCasa').value);
+            const mioActual = parseFloat(document.getElementById('inputMio').value);
+            const fecha = document.getElementById('inputFecha').value || getTodayISO();
+            const currentTarifa = parseFloat(document.getElementById('inputTarifa').value);
+            const cobrarInicial = document.getElementById('checkCobrarInicial').checked;
+
+            if (isNaN(casaMesReal) || isNaN(mioActual) || casaMesReal < 0 || mioActual < 0) {
+                showToast('Ingresa valores numéricos válidos mayores o iguales a 0.', true);
+                return;
+            }
+
+            if (isNaN(currentTarifa) || currentTarifa < 0) {
+                showToast('La tarifa debe ser un número válido.', true);
+                return;
+            }
+
+            tarifa = currentTarifa;
+            document.getElementById('headerTarifa').textContent = fmtNum(tarifa);
+
+            // Validación de lectura personal menor a la anterior (posible reinicio o cambio de medidor)
+            if (registros.length > 0) {
+                const ultimo = registros[registros.length - 1];
+                if (mioActual < ultimo.mio_actual) {
+                    openModal({
+                        title: 'Lectura personal menor a la anterior',
+                        message: `Tu lectura ingresada (${fmtNum(mioActual)} m³) es menor que la lectura anterior guardada (${fmtNum(ultimo.mio_actual)} m³), posible reinicio o cambio de medidor personal. ¿Deseas guardarla de todos modos?`,
+                        confirmText: 'Sí, guardar',
+                        danger: false,
+                        onConfirm: () => commitRecord(casaMesReal, mioActual, fecha, currentTarifa, false)
+                    });
+                    return;
+                }
+            }
+
+            commitRecord(casaMesReal, mioActual, fecha, currentTarifa, cobrarInicial);
+        });
+
+        // Eliminar un registro individual
+        function deleteRecord(id) {
+            openModal({
+                title: 'Eliminar registro',
+                message: '¿Seguro que deseas eliminar este registro del historial? Esta acción no se puede deshacer.',
+                confirmText: 'Eliminar',
+                danger: true,
+                onConfirm: () => {
+                    registros = registros.filter(r => r.id !== id);
+                    saveData();
+                    renderAll();
+                    showToast('Registro eliminado.');
+                }
+            });
+        }
+
+        // Reiniciar todo el historial
+        function requestResetAll() {
+            if (registros.length === 0) {
+                showToast('El historial ya está vacío.');
+                return;
+            }
+            openModal({
+                title: 'Reiniciar todo el historial',
+                message: 'Se borrarán todos los registros guardados en este navegador. Te recomendamos exportar un respaldo JSON antes si deseas conservarlos.',
+                confirmText: 'Borrar todo',
+                danger: true,
+                onConfirm: () => {
+                    registros = [];
+                    saveData();
+                    renderAll();
+                    showToast('Historial reiniciado por completo.');
+                }
+            });
+        }
+
+        // Exportar respaldo en JSON
+        function exportJSON() {
+            if (registros.length === 0) {
+                showToast('No hay registros para exportar.', true);
+                return;
+            }
+            const data = {
+                app: 'Calculadora de Agua Potable',
+                version: 1,
+                tarifa,
+                exportadoEl: new Date().toISOString(),
+                registros
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `respaldo-agua-${getTodayISO()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Respaldo JSON descargado.');
+        }
+
+        // Importar respaldo desde JSON
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const importedList = Array.isArray(parsed) ? parsed : parsed.registros;
+                    if (!Array.isArray(importedList)) {
+                        throw new Error('Formato inválido');
+                    }
+                    registros = importedList;
+                    if (parsed.tarifa && !isNaN(parsed.tarifa)) {
+                        tarifa = parseFloat(parsed.tarifa);
+                        document.getElementById('inputTarifa').value = tarifa;
+                        document.getElementById('headerTarifa').textContent = fmtNum(tarifa);
+                    }
+                    saveData();
+                    renderAll();
+                    showToast(`Se importaron ${registros.length} registros correctamente.`);
+                } catch (err) {
+                    showToast('El archivo JSON no tiene un formato válido.', true);
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // Inicialización
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('inputFecha').value = getTodayISO();
+            loadData();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
